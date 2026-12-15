@@ -1669,19 +1669,6 @@ RESULT eServiceApp::selectTrack(unsigned int i) {
 	return 0;
 }
 
-/* the channels of a layout name: "5.1" 6, "7.1" 8, "mono" 1, "stereo" 2;
- * 0 for a name that does not say it */
-static int layoutChannels(const std::string& layout) {
-	if (layout == "mono")
-		return 1;
-	if (layout == "stereo")
-		return 2;
-	int main_ch = 0, lfe = 0;
-	if (sscanf(layout.c_str(), "%d.%d", &main_ch, &lfe) == 2 && main_ch > 0 && lfe >= 0)
-		return main_ch + lfe;
-	return 0;
-}
-
 RESULT eServiceApp::getTrackInfo(iAudioTrackInfo& trackInfo, unsigned int n) {
 	if (m_debug)
 		eDebug("eServiceApp::getTrackInfo = %d", n);
@@ -1708,39 +1695,22 @@ RESULT eServiceApp::getTrackInfo(iAudioTrackInfo& trackInfo, unsigned int n) {
 		}
 	}
 
-	/* newer exteplayer3 versions name the codec ("Dolby Atmos", "HE-AAC v2")
-	 * and send the channel count */
+	/* newer exteplayer3 versions name the codec ("Dolby Atmos", "HE-AAC v2",
+	 * "DTS-HD MA"). As eServiceMP3: the description is the codec name alone
+	 * and the channel count goes in m_channels, live from the player. A
+	 * layout added to the description kept the skin converters from knowing
+	 * the codec (VAudioInfo shows "DTSHD MA 7.1", "AACLC 2.0"; the codec
+	 * icons of ServiceInfo match no name) and took the channel count from
+	 * the infobar. Not the track title of the container either: it is mostly
+	 * the language, which the audio selection shows next to the codec. */
 	if (!track.codec_name.empty()) {
 		desc = track.codec_name;
 	}
-	/* the layout the player names ("5.1(side)" -> "5.1"), else one from the
-	 * channel count. The layout is the one of the open; the channel count is
-	 * kept live (an ad break switching 5.1 to 2.0 on the same track, 7.1
-	 * DD+ that FFmpeg lists as 5.1): a layout with another count is not used. */
-	std::string layout = track.channel_layout;
-	size_t paren = layout.find('(');
-	if (paren != std::string::npos)
-		layout.erase(paren);
-	if (track.channels > 0 && layoutChannels(layout) != track.channels)
-		layout.clear();
-	if (!layout.empty() && isdigit((unsigned char)layout[0])) {
-		desc += " " + layout;
-	} else if (layout == "mono" || layout == "stereo") {
-		desc += layout == "mono" ? " 1.0" : " 2.0";
-	} else if (track.channels > 0) {
-		static const char* layouts[] = {"", "1.0", "2.0", "2.1", "4.0", "5.0", "5.1", "6.1", "7.1"};
-		char buf[16];
-		if (track.channels < 9)
-			snprintf(buf, sizeof(buf), " %s", layouts[track.channels]);
-		else
-			snprintf(buf, sizeof(buf), " %dch", track.channels);
-		desc += buf;
-	}
-	/* not the track title of the container: it is mostly the language,
-	 * which the audio selection shows next to the codec already */
 
 	trackInfo.m_description = desc;
 	trackInfo.m_language = track.language_code;
+	if (track.channels > 0)
+		trackInfo.m_channels = track.channels;
 	trackInfo.m_pid = track.id;
 	return 0;
 }
