@@ -318,7 +318,7 @@ public:
                 ssize_t result = readSome(m_ssl, m_sd, m_buffer, sizeof(m_buffer), m_deadline);
                 if (result == -2)
                 {
-                    fprintf(stderr, "[%s] - timed out (%d ms for the whole fetch)\n", __func__, M3U8_FETCH_TIMEOUT_MS);
+                    fprintf(stderr, "[%s] - timed out (the time for the whole fetch is up)\n", __func__);
                     return -1;
                 }
                 if (result < 0)
@@ -419,7 +419,7 @@ int M3U8VariantsExplorer::fetchMasterUrl(const std::string& url, HeaderMap& head
     request.append("\r\n");
 
     fprintf(stderr, "[%s] - Request:\n", __func__);
-    fprintf(stderr, "%s\n", request.c_str());
+    fprintf(stderr, "%s\n", maskSecrets(request).c_str());
 
     if (connection.send(request) < 0)
         return -1;
@@ -427,7 +427,7 @@ int M3U8VariantsExplorer::fetchMasterUrl(const std::string& url, HeaderMap& head
     int lines = 0;
     std::string line;
     int result = connection.readLine(line);
-    fprintf(stderr, "[%s] Response[%d](size=%d): %s\n", __func__, lines++, result > 0 ? (int)line.size() : result, line.c_str());
+    fprintf(stderr, "[%s] Response[%d](size=%d): %s\n", __func__, lines++, result > 0 ? (int)line.size() : result, maskSecrets(line).c_str());
     if (result <= 0)
     {
         fprintf(stderr, "[%s] - no response\n", __func__);
@@ -452,7 +452,7 @@ int M3U8VariantsExplorer::fetchMasterUrl(const std::string& url, HeaderMap& head
     while (1)
     {
         result = connection.readLine(line);
-        fprintf(stderr, "[%s] Response[%d](size=%d): %s\n", __func__, lines++, result > 0 ? (int)line.size() : result, line.c_str());
+        fprintf(stderr, "[%s] Response[%d](size=%d): %s\n", __func__, lines++, result > 0 ? (int)line.size() : result, maskSecrets(line).c_str());
         if (result <= 0)
         {
             fprintf(stderr, "[%s] - response ended in the headers\n", __func__);
@@ -524,7 +524,7 @@ int M3U8VariantsExplorer::fetchMasterUrl(const std::string& url, HeaderMap& head
     while (1)
     {
         result = connection.readLine(line);
-        fprintf(stderr, "[%s] Response[%d](size=%d): %s\n", __func__, lines++, result > 0 ? (int)line.size() : result, line.c_str());
+        fprintf(stderr, "[%s] Response[%d](size=%d): %s\n", __func__, lines++, result > 0 ? (int)line.size() : result, maskSecrets(line).c_str());
         if (result < 0)
         {
             // a cut-off variant list (timeout, limit) is not offered
@@ -626,7 +626,7 @@ int M3U8VariantsExplorer::getVariantsFromMasterUrl(const std::string& masterUrl,
             return ret;
         // Location may be relative or protocol-relative
         std::string redirectUrl = resolveUrl(currentUrl, location);
-        fprintf(stderr, "[%s] - redirecting to: %s\n", __func__, redirectUrl.c_str());
+        fprintf(stderr, "[%s] - redirecting to: %s\n", __func__, maskSecrets(redirectUrl).c_str());
         if (!sameHost(currentUrl, redirectUrl))
         {
             if (headers.erase("Cookie") + headers.erase("Authorization"))

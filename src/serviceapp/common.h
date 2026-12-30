@@ -106,10 +106,32 @@ int convertToUTF8(const std::string &input_string, const std::string &input_enco
 int convertToUTF8(const std::string &input_string, std::string &output_string);
 #endif
 HeaderMap getHeaders(const std::string& url);
+/* a text for the log without its secrets, users post their logs: CENC keys,
+ * tokens, passwords, cookies and the account in the path of an Xtream url
+ * become "***", the names stay. Works on any text (also player output). */
+std::string maskSecrets(const std::string &text);
+/* argument i of a player command line for the log: maskSecrets() and the
+ * keys that follow --key, -5, -6 and -7 */
+std::string argForLog(const std::vector<std::string> &args, size_t i);
 /* percent-decoding, false on a broken escape ('%' without two hex digits);
  * plusAsSpace for form encoding (the header fragment), not for URL parts
  * such as the user info */
 bool urlUnquote(const std::string &in, std::string &out, bool plusAsSpace);
+/* CENC keys of #sapp_key=kid:key[,kid:key...] (exteplayer3 and gstplayer2
+ * --key): only the characters of hex, UUID and base64 forms */
+bool isValidKeyList(const std::string &list);
+/* one option pair per list entry: --key kid:key --key kid2:key2 */
+void appendKeyListArgs(std::vector<std::string> &args, const std::string &option, const std::string &list);
+/* graphic subtitles (-G of exteplayer3 and gstplayer2): the pictures of a
+ * player go to a directory of its own below the base directory, the next
+ * player (zap, live reconnect) may start before this one has ended. It is
+ * emptied at the start and removed when the player has stopped; eServiceApp
+ * deletes each file once its cue is over. */
+void clearGraphicSubDir(const std::string &dir, bool remove);
+/* creates and empties the directory of a player below base (only below
+ * /tmp/, letters, digits and "/ . _ - +", no ".."); dir keeps its name
+ * once set. false: the base directory is refused */
+bool prepareGraphicSubDir(const std::string &base, std::string &dir);
 
 inline void rtrim_i(std::string &s) {
     s.erase(std::find_if(s.rbegin(), s.rend(), [](unsigned char ch) {
