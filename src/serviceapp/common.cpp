@@ -639,6 +639,24 @@ static std::string headerUnquote(const std::string &in)
     return in;
 }
 
+// the end of the item at start of the fragment: "&", or another "#" when a
+// "name=" follows it ("#a=1#User-Agent=x", as enigma2 takes it); the "#" in
+// "Referer=http://host/#/live" is part of the value
+static size_t fragmentItemEnd(const std::string &text, size_t start)
+{
+    for (size_t pos = start; (pos = text.find_first_of("&#", pos)) != std::string::npos; pos++)
+    {
+        if (text[pos] == '&')
+            return pos;
+        size_t end = pos + 1;
+        while (end < text.size() && (isalnum((unsigned char)text[end]) || text[end] == '-' || text[end] == '_'))
+            end++;
+        if (end > pos + 1 && end < text.size() && text[end] == '=')
+            return pos;
+    }
+    return std::string::npos;
+}
+
 HeaderMap getHeaders(const std::string& url)
 {
     std::map<std::string, std::string> headers;
@@ -652,7 +670,7 @@ HeaderMap getHeaders(const std::string& url)
         size_t start = 0;
         while (start <= headers_str.size())
         {
-            size_t end = headers_str.find('&', start);
+            size_t end = fragmentItemEnd(headers_str, start);
             std::string pair = headers_str.substr(start, end == std::string::npos ? std::string::npos : end - start);
             start = end == std::string::npos ? headers_str.size() + 1 : end + 1;
             size_t eq = pair.find('=');
@@ -679,6 +697,155 @@ HeaderMap getHeaders(const std::string& url)
     return headers;
 }
 
+
+static bool isHexKey(const std::string &text)
+{
+    return text.size() == 32 && text.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos;
+}
+
+// the value of "keys=" as options of the fragment, empty if any part is no key
+static std::string keyListOptions(const std::string &raw)
+{
+    std::string value, list, single;
+    if (!urlUnquote(raw, value, false))
+        return std::string();
+    size_t start = 0;
+    while (start < value.size())
+    {
+        size_t end = std::min(value.find_first_of(",; ", start), value.size());
+        const std::string item = value.substr(start, end - start);
+        start = end + 1;
+        if (item.empty())
+            continue;
+        const size_t sep = item.find_first_of(":=");
+        if (sep == std::string::npos && isHexKey(item))
+            single = item;
+        else if (sep != std::string::npos && isHexKey(item.substr(0, sep)) && isHexKey(item.substr(sep + 1)))
+            list += (list.empty() ? "" : ",") + item.substr(0, sep) + ":" + item.substr(sep + 1);
+        else
+            return std::string();
+    }
+    std::string options;
+    if (!list.empty())
+        options = "sapp_key=" + list;
+    if (!single.empty())
+        options += (options.empty() ? "" : "&") + ("sapp_5=" + single);
+    return options;
+}
+
+static bool isLoopbackHost(const std::string &url)
+{
+    size_t start = url.find("://");
+    if (start == std::string::npos)
+        return false;
+    start += 3;
+    const std::string host = url.substr(start, std::min(url.find_first_of("/?#", start), url.size()) - start);
+    return host.compare(0, 4, "127.") == 0 || host.compare(0, 9, "localhost") == 0 || host.compare(0, 5, "[::1]") == 0;
+}
+
+// "http://host/name.ts?..." or "...ts&...": MPEG-TS has no such keys, they are
+// for the server, a proxy that decrypts
+static bool isTsUrl(const std::string &url)
+{
+    const std::string file = url.substr(0, url.find_first_of("?&#"));
+    return file.size() > 3 && lowerAscii(file.substr(file.size() - 3)) == ".ts";
+}
+
+std::string normalizeKeyOptions(const std::string &path)
+{
+    if (path.compare(0, 4, "http") != 0 || isLoopbackHost(path) || isTsUrl(path))
+        return path;
+
+    const size_t hash = path.find('#');
+    std::string url = path.substr(0, hash);
+    std::string fragment = hash == std::string::npos ? std::string() : path.substr(hash + 1);
+    // the url of a separate audio stream is not searched
+    const size_t suburi = url.find("&suburi=");
+    const std::string tail = suburi == std::string::npos ? std::string() : url.substr(suburi);
+    url.erase(url.size() - tail.size());
+
+    std::string options, kept;
+    bool haveList = false;
+    // name=value as an option of the fragment, empty if it is none
+    auto convert = [&haveList](const std::string &item, char before) {
+        const size_t eq = item.find('=');
+        const std::string name = item.substr(0, eq);
+        const std::string value = eq == std::string::npos ? std::string() : item.substr(eq + 1);
+        if (value.empty())
+            return std::string();
+        if (name == "keys")
+        {
+            const std::string list = keyListOptions(value);
+            haveList = haveList || !list.empty();
+            return list;
+        }
+        if (name == "cenc_decryption_key" && before != '&')
+            return "sapp_5=" + value;
+        if (name == "cenc_decryption_video_key")
+            return "sapp_6=" + value;
+        if (name == "cenc_decryption_audio_key")
+            return "sapp_7=" + value;
+        return std::string();
+    };
+    auto add = [](std::string &list, const std::string &item) {
+        list += (list.empty() ? "" : "&") + item;
+    };
+
+    // "...mpd&keys=" without a "?" is usual, so every "&" and "?" counts
+    size_t start = std::min(url.find_first_of("?&"), url.size());
+    std::string rest = url.substr(start);
+    std::string base = url.substr(0, start);
+    for (int pass = 0; pass < 2; pass++)
+    {
+        // the second pass takes "manifest=", only when there were keys
+        std::string out;
+        bool dropped = false;
+        size_t pos = 0;
+        while (pos < rest.size())
+        {
+            const size_t end = std::min(rest.find_first_of("?&", pos + 1), rest.size());
+            const char sep = rest[pos];
+            const std::string item = rest.substr(pos + 1, end - pos - 1);
+            pos = end;
+            bool take = false;
+            if (pass == 0)
+            {
+                const std::string option = convert(item, sep);
+                take = !option.empty();
+                if (take)
+                    add(options, option);
+            }
+            else
+                take = haveList && (item == "manifest=dash" || item == "manifest=mpd" || item == "manifest=hls");
+            if (take)
+            {
+                // the next parameter takes the place of the first one
+                dropped = dropped || sep == '?';
+                continue;
+            }
+            out += (dropped && sep == '&' ? '?' : sep) + item;
+            dropped = false;
+        }
+        rest = out;
+    }
+
+    start = 0;
+    while (start < fragment.size())
+    {
+        const size_t end = std::min(fragmentItemEnd(fragment, start), fragment.size());
+        const std::string item = fragment.substr(start, end - start);
+        start = end + 1;
+        const std::string option = convert(item, '#');
+        if (option.empty())
+            add(kept, item);
+        else
+            add(options, option);
+    }
+    if (options.empty())
+        return path;
+    add(kept, options);
+    return base + rest + tail + "#" + kept;
+}
 
 bool isValidKeyList(const std::string &list)
 {

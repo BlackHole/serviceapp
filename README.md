@@ -208,6 +208,7 @@ joined by `&`. Names are HTTP headers, except the player options that start with
 | `sapp_subtitle_id=<n>` | subtitle track at start |
 | `sapp_live_ts=1` | live TS mode of exteplayer3 |
 | `sapp_key=<kid>:<key>[,<kid>:<key>]` | CENC keys per KID (exteplayer3 187 and gstplayer2, `drmkey`) |
+| `keys=<kid>=<key>[,...]`, `cenc_decryption_key=`, `cenc_decryption_video_key=`, `cenc_decryption_audio_key=` | the same keys as the FFPlayer of enigma2 takes them, also in the url itself (`&keys=`) |
 | `sapp_playbin3=1` | gstplayer2 plays with playbin3 (`playbin3`) |
 | `sapp_ffmpeg_option=<name>=<value>` | an FFmpeg option (`-f`) |
 | `sapp_args=-<opt>=<value>-<opt>...` | more exteplayer3 options; another player only as an installed `/usr/bin/exteplayer3*` |
