@@ -70,7 +70,7 @@ static const std::string gReplaceServiceMP3Path = eEnv::resolve("$sysconfdir/eni
 static const bool gReplaceServiceMP3 = (access(gReplaceServiceMP3Path.c_str(), F_OK) != -1);
 
 static HeaderMap getHttpHeaders(const std::string& path) {
-	HeaderMap headers = getHeaders(path);
+	HeaderMap headers = getHeaders(normalizeKeyOptions(path));
 	for (HeaderMap::iterator it(headers.begin()); it != headers.end();) {
 		if (it->first.find("sapp_") == 0)
 			headers.erase(it++);
@@ -313,7 +313,7 @@ eServiceApp::eServiceApp(eServiceReference ref)
 		}
 	}
 
-	extplayer = createPlayer(ref, getHeaders(m_ref.path), m_user_settings);
+	extplayer = createPlayer(ref, getHeaders(normalizeKeyOptions(m_ref.path)), m_user_settings);
 	player = std::make_unique<PlayerBackend>(extplayer.get());
 
 	m_subtitle_widget = 0;
@@ -392,7 +392,7 @@ bool eServiceApp::exploreSubservices(bool forStart) {
 		eDebug("eServiceApp::fillSubservices - failed to retrieve subservices, not supported url");
 		return false;
 	}
-	return m_hls_explorer->start(m_ref.path, getHttpHeaders(m_ref.path), forStart ? M3U8_AUTOSELECT_TIMEOUT_MS : M3U8_FETCH_TIMEOUT_MS);
+	return m_hls_explorer->start(normalizeKeyOptions(m_ref.path), getHttpHeaders(m_ref.path), forStart ? M3U8_AUTOSELECT_TIMEOUT_MS : M3U8_FETCH_TIMEOUT_MS);
 }
 
 void eServiceApp::cancelSubservicesExplorer() {
@@ -1449,7 +1449,7 @@ void eServiceApp::startPlayer() {
 	player->setDebug(m_debug);
 
 	// don't pass fragment part to player
-	player->start(Url(path_str).url(), headers);
+	player->start(Url(normalizeKeyOptions(path_str)).url(), headers);
 }
 
 RESULT eServiceApp::stop() {
@@ -1583,7 +1583,7 @@ void eServiceApp::liveReconnect() {
 	/* the old players go before the new one is created */
 	player.reset();
 	extplayer.reset();
-	extplayer = createPlayer(m_ref, getHeaders(m_ref.path), m_user_settings);
+	extplayer = createPlayer(m_ref, getHeaders(normalizeKeyOptions(m_ref.path)), m_user_settings);
 	if (extplayer && m_ffmpeg_reconnect) {
 		/* FFmpeg reconnects it itself from now on; watch for a film that
 		 * starts again at byte 0 */

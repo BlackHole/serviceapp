@@ -106,6 +106,16 @@ int convertToUTF8(const std::string &input_string, const std::string &input_enco
 int convertToUTF8(const std::string &input_string, std::string &output_string);
 #endif
 HeaderMap getHeaders(const std::string& url);
+/* the url with the CENC keys written as the FFPlayer of enigma2 takes them,
+ * changed to the sapp_ options after the "#", so that the same bouquet plays
+ * in both and the server does not get the keys:
+ *   &keys=, ?keys=, #keys=   KID=KEY or KID:KEY, several with "," (sapp_key),
+ *                            or one KEY (sapp_5); "manifest=dash|mpd|hls" goes too
+ *   cenc_decryption_key      after "?" or "#" (sapp_5), "&" is done by ExtEplayer3
+ *   cenc_decryption_video_key, cenc_decryption_audio_key   (sapp_6, sapp_7)
+ * Any other url stays as it is, also that of a local proxy and of a .ts file (a
+ * proxy that decrypts and needs the keys itself). */
+std::string normalizeKeyOptions(const std::string &path);
 /* a text for the log without its secrets, users post their logs: CENC keys,
  * tokens, passwords, cookies and the account in the path of an Xtream url
  * become "***", the names stay. Works on any text (also player output). */
